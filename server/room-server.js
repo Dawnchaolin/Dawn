@@ -124,13 +124,15 @@ function makeFrameReader(onText, onClose) {
 
 function startRoomServer(opts) {
   opts = opts || {};
-  var basePort = Number(opts.port || process.env.MOZHAN_PORT || 8799);
+  var basePort = Number(opts.port || process.env.MOZHAN_PORT || process.env.PORT || 8799);
   var inst = crypto.randomUUID();
   var rooms = new Map();
   var conns = new Set();
   var discovered = new Map();
   var udp = null;
   var actualPort = 0;
+  /* 公网中继模式：MOZHAN_RELAY=1 时跳过 UDP 组播，改由 WebSocket 直接广播房间列表 */
+  var RELAY = process.env.MOZHAN_RELAY === '1' || !!opts.relay;
 
   function roomView(room) {
     return {
@@ -190,6 +192,14 @@ function startRoomServer(opts) {
       return String(a.name).localeCompare(String(b.name));
     });
     return list;
+  }
+  /* 中继模式：把房间列表通过 WebSocket 广播给所有大厅中的连接 */
+  function broadcastRooms() {
+    if (!RELAY) return;
+    var list = mergeRooms();
+    conns.forEach(function (c) {
+      if (aliveConn(c) && !c.roomId) send(c, { t: 'rooms', rooms: list });
+    });
   }
 
   /* ---------------- 组播发现 ---------------- */
@@ -369,6 +379,7 @@ function startRoomServer(opts) {
     }
     if (!quiet) { /* 离开时已通过房间广播通知对手 */ }
     announce();
+    broadcastRooms();
   }
   function sanitizeSeq(seq) {
     if (!Array.isArray(seq) || !seq.length || seq.length > 160) return null;
@@ -402,6 +413,7 @@ function startRoomServer(opts) {
         ? { char: safeText(msg.skin.char, 12), gender: safeText(msg.skin.gender, 6) }
         : conn.skin;
       send(conn, { t: 'hello', inst: inst, port: actualPort, nick: conn.nick });
+      if (RELAY) send(conn, { t: 'rooms', rooms: mergeRooms() });
       return;
     }
     if (msg.t === 'rooms') { send(conn, { t: 'rooms', rooms: mergeRooms() }); return; }
@@ -426,6 +438,7 @@ function startRoomServer(opts) {
       conn.role = 'host';
       send(conn, { t: 'room', room: roomView(room), you: 'host' });
       announce();
+      broadcastRooms();
       return;
     }
     if (msg.t === 'join') {
@@ -441,6 +454,7 @@ function startRoomServer(opts) {
       r.lastActive = now();
       broadcastRoom(r);
       announce();
+      broadcastRooms();
       return;
     }
     if (msg.t === 'cfg') {
@@ -506,7 +520,15 @@ function startRoomServer(opts) {
   }
 
   /* ---------------- HTTP ---------------- */
+  function corsHeaders(res) {
+    if (!RELAY) return;
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  }
   var httpServer = http.createServer(function (req, res) {
+    corsHeaders(res);
+    if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
     var parsed;
     try { parsed = new URL(req.url, 'http://localhost'); } catch (e) { res.writeHead(400); res.end(); return; }
     var pathname = decodeURIComponent(parsed.pathname);
@@ -515,7 +537,8 @@ function startRoomServer(opts) {
       res.end(JSON.stringify({
         ok: true, inst: inst, port: actualPort,
         ips: lanIPs(), rooms: mergeRooms(),
-        discovery: !!udp
+        discovery: !!udp,
+        relay: RELAY
       }));
       return;
     }
@@ -524,6 +547,22 @@ function startRoomServer(opts) {
       res.end('ok');
       return;
     }
+    /* 中继模式下：如果 PUBLIC_DIR 环境变量存在，托管静态网页 */
+    var publicDir = process.env.PUBLIC_DIR || '';
+    if (RELAY && publicDir) {
+      var absPublic = path.resolve(publicDir);
+      var rel2 = pathname === '/' ? '/index.html' : pathname;
+      var abs2 = path.resolve(path.join(absPublic, rel2));
+      if (abs2.indexOf(absPublic) !== 0) { res.writeHead(403); res.end('forbidden'); return; }
+      fs.stat(abs2, function (err, st) {
+        if (err || !st.isFile()) { res.writeHead(404); res.end('not found'); return; }
+        var type2 = MIME[path.extname(abs2).toLowerCase()] || 'application/octet-stream';
+        res.writeHead(200, { 'Content-Type': type2, 'Cache-Control': 'no-store' });
+        fs.createReadStream(abs2).pipe(res);
+      });
+      return;
+    }
+    if (RELAY) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('relay only'); return; }
     var rel = pathname === '/' ? '/index.html' : pathname;
     var abs = path.join(ROOT, rel);
     if (abs.indexOf(ROOT) !== 0) { res.writeHead(403); res.end('forbidden'); return; }
@@ -588,7 +627,7 @@ function startRoomServer(opts) {
       });
       httpServer.listen(port, '0.0.0.0', function () {
         actualPort = port;
-        startDiscovery();
+        if (!RELAY) startDiscovery();
         var timer = setInterval(function () {
           rooms.forEach(function (room) {
             if (room.status === 'playing') stepMatch(room);

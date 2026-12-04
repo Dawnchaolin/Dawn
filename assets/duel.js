@@ -46,6 +46,26 @@
   function myNick() { return localStorage.getItem('mozhan.duel.nick') || '墨客'; }
   function isHttp() { return location.protocol === 'http:' || location.protocol === 'https:'; }
   function localWsUrl() { return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws'; }
+  /* 联机模式：'lan'（局域网，默认）或 'relay'（远程联机） */
+  function duelMode() {
+    try { return localStorage.getItem('mozhan.duel.mode') || 'lan'; } catch (e) { return 'lan'; }
+  }
+  /* 远程房间服地址：localStorage 里存 "wss://xxx.example.com/ws" 即可启用；留空则用当前域名 /ws */
+  function relayWsUrl() {
+    if (duelMode() !== 'relay') return '';
+    try {
+      var saved = localStorage.getItem('mozhan.duel.relay') || '';
+      if (saved) return saved;
+      /* 同源部署：网站和房间服在同一个域 */
+      if (isHttp()) return localWsUrl();
+      return '';
+    } catch (e) { return ''; }
+  }
+  function relayHttpBase() {
+    var u = relayWsUrl();
+    if (!u) return '';
+    return u.replace(/^wss:\/\//, 'https://').replace(/^ws:\/\//, 'http://').replace(/\/ws$/, '');
+  }
   function shuffle(arr) {
     var a = arr.slice();
     for (var i = a.length - 1; i > 0; i--) {
@@ -109,7 +129,8 @@
   }
   function connectLocal() {
     if (!isHttp()) return;
-    connect(localWsUrl(), function () { net.remote = false; fetchNet(); });
+    var url = relayWsUrl() || localWsUrl();
+    connect(url, function () { net.remote = false; fetchNet(); });
   }
   function onClosed() {
     if (net.closing) { net.closing = false; return; }
@@ -141,7 +162,9 @@
 
   function fetchNet() {
     if (!isHttp()) return;
-    fetch('/api/net', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
+    var base = relayHttpBase();
+    var url = base ? (base + '/api/net') : '/api/net';
+    fetch(url, { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
       if (!d || d.ok === false) return;
       net.port = d.port || net.port;
       net.ips = d.ips || [];
@@ -150,16 +173,35 @@
       updateNetInfo(d);
       if (ui.lobby && !ui.lobby.hidden) renderRooms();
     }).catch(function () {
-      setConn(false, '房间服务不可用');
+      /* 远程服未配置或不可达时不报错，仅保留未连接状态 */
+      if (!base) setConn(false, '房间服务不可用');
     });
   }
 
-  /* ---------------- 消息 ---------------- */
+  /* 联机模式切换：局域网 / 远程联机 */
+  function applyModeUI() {
+    var mode = duelMode();
+    if (ui.lobbyLan) ui.lobbyLan.hidden = mode !== 'lan';
+    if (ui.lobbyRelay) ui.lobbyRelay.hidden = mode !== 'relay';
+    /* 大厅顶部品牌文字 */
+    var brand = document.querySelector('.duel-brand b');
+    if (brand) brand.textContent = mode === 'relay' ? '远程对坐' : '局域网对坐';
+    var brandEm = document.querySelector('.duel-brand i');
+    if (brandEm) brandEm.textContent = mode === 'relay' ? 'REMOTE VERSUS' : 'LAN VERSUS';
+  }
+
   function onMsg(m) {
     if (!m || !m.t) return;
     if (m.t === 'hello') { net.port = m.port || net.port; updateNetInfo(); return; }
     if (m.t === 'rooms') { net.rooms = m.rooms || []; renderRooms(); return; }
-    if (m.t === 'room') { showRoom(m.room, m.you); return; }
+    if (m.t === 'room') {
+      showRoom(m.room, m.you);
+      /* 远程模式下，创房成功后提示房间号 */
+      if (duelMode() === 'relay' && m.you === 'host' && m.room && m.room.id) {
+        toast('房间号：' + m.room.id + '，把它发给好友即可加入');
+      }
+      return;
+    }
     if (m.t === 'err') { toast(m.msg || '操作失败'); return; }
     if (m.t === 'peer-left') { toast('对手已离开房间'); return; }
     if (m.t === 'start') { beginMatch(m); return; }
@@ -180,6 +222,7 @@
   function enterDuel() {
     viewActive = true;
     if (battle && !battle.over) return;
+    applyModeUI();
     if (!isHttp()) {
       setConn(false, '单机模式');
       if (ui.fileHint) ui.fileHint.hidden = false;
@@ -257,6 +300,12 @@
   }
   function joinRoom(r) {
     if (!r) return;
+    /* 远程中继模式：所有房间都走同一个 WS，直接发 join 即可 */
+    if (relayWsUrl()) {
+      if (net.open) { send({ t: 'join', id: r.id }); return; }
+      connect(relayWsUrl(), function () { send({ t: 'join', id: r.id }); });
+      return;
+    }
     if (r.local || !r.addr || r.addr === '127.0.0.1' || r.addr === 'localhost') {
       connectLocal();
       var tryJoin = function () { send({ t: 'join', id: r.id }); };
@@ -304,6 +353,11 @@
     if (ui.rHost) ui.rHost.textContent = room.host || '—';
     if (ui.rGuest) ui.rGuest.textContent = room.guest || '等待加入';
     if (ui.rRole) ui.rRole.textContent = role === 'host' ? '你是房主' : '你是应战者';
+    /* 远程模式下显示房间号 */
+    if (ui.roomCodeRow && ui.roomCodeVal) {
+      ui.roomCodeRow.hidden = duelMode() !== 'relay';
+      ui.roomCodeVal.textContent = room.id || '----';
+    }
     if (ui.rState) {
       ui.rState.textContent = room.status === 'playing' ? '对战中' :
         (room.count >= 2 ? '双方就位，等待开始' : '等待对手加入');
@@ -848,14 +902,50 @@
         var content = 'en-zh';
         var checked = $('input[name="duel-content"]:checked');
         if (checked) content = checked.value;
+        var target = relayWsUrl() || localWsUrl();
         if (!net.open) {
-          connect(localWsUrl(), function () { send({ t: 'create', name: name, content: content }); });
+          connect(target, function () { send({ t: 'create', name: name, content: content }); });
         } else {
           send({ t: 'create', name: name, content: content });
         }
       });
     }
     if (ui.refreshBtn) ui.refreshBtn.addEventListener('click', function () { fetchNet(); });
+    /* 远程开房按钮 */
+    if (ui.createRelayBtn) {
+      ui.createRelayBtn.addEventListener('click', function () {
+        if (!relayWsUrl()) { toast('请先填写远程服地址（wss://...）'); return; }
+        var name = (ui.roomNameRelay && ui.roomNameRelay.value || '').trim().slice(0, 18);
+        var content = 'en-zh';
+        var checked = $('input[name="duel-content-relay"]:checked');
+        if (checked) content = checked.value;
+        if (!net.open) {
+          connect(relayWsUrl(), function () { send({ t: 'create', name: name, content: content }); });
+        } else {
+          send({ t: 'create', name: name, content: content });
+        }
+      });
+    }
+    /* 远程名号同步 */
+    if (ui.nickInputRelay) {
+      ui.nickInputRelay.value = myNick();
+      ui.nickInputRelay.addEventListener('change', function () {
+        var v = ui.nickInputRelay.value.trim().slice(0, 12) || '墨客';
+        localStorage.setItem('mozhan.duel.nick', v);
+        /* 同步到局域网名号框 */
+        if (ui.nickInput) ui.nickInput.value = v;
+        send({ t: 'hello', nick: v, skin: mySkin() });
+      });
+    }
+    var joinCodeInput = $('#duel-join-code');
+    var joinByCodeBtn = $('#duel-join-by-code');
+    if (joinByCodeBtn) joinByCodeBtn.addEventListener('click', function () {
+      var code = (joinCodeInput && joinCodeInput.value || '').trim().toUpperCase();
+      if (!code) { toast('请输入 4 位房间号'); return; }
+      var doJoin = function () { send({ t: 'join', id: code }); };
+      if (net.open) doJoin();
+      else connect(relayWsUrl() || localWsUrl(), doJoin);
+    });
     if (ui.roomList) {
       ui.roomList.addEventListener('click', function (e) {
         var btn = e.target.closest ? e.target.closest('[data-key]') : null;
@@ -872,6 +962,17 @@
         send({ t: 'hello', nick: v, skin: mySkin() });
       });
     }
+    if (ui.relayInput) {
+      ui.relayInput.value = relayWsUrl();
+      ui.relayInput.addEventListener('change', function () {
+        var v = ui.relayInput.value.trim();
+        localStorage.setItem('mozhan.duel.relay', v);
+        closeSocket();
+        connectLocal();
+        toast(v ? '已连接远程房间服' : '远程服地址为空');
+      });
+    }
+    applyModeUI();
     $$('input[name="duel-content"]').forEach(function (inp) {
       inp.addEventListener('change', function () {
         if (net.role === 'host' && net.room && net.room.status !== 'playing') {
@@ -922,6 +1023,14 @@
     ui.refreshBtn = $('#duel-refresh');
     ui.roomName = $('#duel-roomname');
     ui.nickInput = $('#duel-nick');
+    ui.lobbyLan = $('#duel-lobby-lan');
+    ui.lobbyRelay = $('#duel-lobby-relay');
+    ui.relayInput = $('#duel-relay');
+    ui.roomCodeRow = $('#duel-room-code');
+    ui.roomCodeVal = $('#duel-room-code-val');
+    ui.createRelayBtn = $('#duel-create-relay');
+    ui.roomNameRelay = $('#duel-roomname-relay');
+    ui.nickInputRelay = $('#duel-nick-relay');
     ui.rName = $('#duel-room-name');
     ui.rContent = $('#duel-room-content');
     ui.rHost = $('#duel-room-host');

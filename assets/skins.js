@@ -103,6 +103,13 @@
       en: 'BRUSH',
       desc: '普通攻击飞射墨点。重击层叠多道墨痕，墨透纸背。',
       tag: '水墨 · 连叠'
+    },
+    {
+      id: 'spear',
+      name: '破晓之辉',
+      en: 'SPEAR',
+      desc: '普通攻击射出光体矛头，重击掷出整柄光芒长矛。终极聚光贯日，光气横扫路径。',
+      tag: '破晓 · 贯穿'
     }
   ];
 
@@ -681,6 +688,21 @@
         '</g>' +
         '<path d="M30 26 L40 34 L36 44" fill="none" stroke="#1c1813" stroke-width="1.6" opacity="0.55"/>' +
         '<path d="M84 20 L94 16 L100 24" fill="none" stroke="#a8362b" stroke-width="1.4" opacity="0.5"/>';
+    } else if (weaponId === 'spear') {
+      art = '<g transform="translate(62 62) rotate(22)">' +
+        '<path d="M0 42 L0 -30" stroke="#17130f" stroke-width="4.6" stroke-linecap="round"/>' +
+        '<path d="M2 38 L2 -27" stroke="rgba(216,180,92,0.42)" stroke-width="1.2"/>' +
+        '<path d="M-5 40 L5 40 L0 51 Z" fill="#b9933f"/>' +
+        '<path d="M-5 -26 L5 -26" stroke="#c8a34a" stroke-width="3.6"/>' +
+        '<circle cx="0" cy="-40" r="16" fill="rgba(235,203,124,0.26)"/>' +
+        '<path d="M0 -60 C7.5 -48 10 -36 5.5 -29 L-5.5 -29 C-10 -36 -7.5 -48 0 -60 Z" fill="#17130f" stroke="#f6ecd4" stroke-width="1.4"/>' +
+        '<path d="M0 -56 L0 -31" stroke="#f0d9a0" stroke-width="1.6"/>' +
+        '<path d="M0 -31 L2.2 -27.2 L6 -25 L2.2 -22.8 L0 -19 L-2.2 -22.8 L-6 -25 L-2.2 -27.2 Z" fill="#d8b45c"/>' +
+        '<path d="M0 -58 L0 -64" stroke="rgba(246,236,212,0.8)" stroke-width="1.4"/>' +
+        '</g>' +
+        '<path d="M24 84 C34 74 46 72 56 76" fill="none" stroke="#a8362b" stroke-width="1.4" opacity="0.5"/>' +
+        '<path d="M90 28 L94 22 L98 28 L94 34 Z" fill="#d8b45c" opacity="0.62"/>' +
+        '<circle cx="82" cy="88" r="2.2" fill="#17130f" opacity="0.5"/>';
     } else {
       art = '<g transform="translate(60 62) rotate(16)">' +
         '<path d="M0 50 L0 -30" stroke="#2f2a22" stroke-width="5.6" stroke-linecap="round"/>' +
@@ -752,6 +774,7 @@
     if (weaponId === 'sword') return { rot: d * 0.24, dx: 0, dy: 0 };
     if (weaponId === 'staff') return { rot: d * 0.07, dx: 0, dy: 0 };
     if (weaponId === 'brush') return { rot: d * 0.17, dx: 0, dy: 0 };
+    if (weaponId === 'spear') return { rot: d * 0.06, dx: 0, dy: 0 };
     return { rot: d * 0.11, dx: 0, dy: 0 };
   }
 
@@ -1145,6 +1168,233 @@
     });
   }
 
+  /* 四角星：四角向外、腰身内凹，用于矛头连接处与光芒装饰 */
+  function drawStar4(c, x, y, r, color, alpha, rot) {
+    c.save();
+    c.translate(x, y);
+    c.rotate(rot || 0);
+    c.globalAlpha = alpha === undefined ? 1 : alpha;
+    c.fillStyle = color;
+    c.beginPath();
+    c.moveTo(0, -r);
+    c.quadraticCurveTo(r * 0.16, -r * 0.16, r, 0);
+    c.quadraticCurveTo(r * 0.16, r * 0.16, 0, r);
+    c.quadraticCurveTo(-r * 0.16, r * 0.16, -r, 0);
+    c.quadraticCurveTo(-r * 0.16, -r * 0.16, 0, -r);
+    c.closePath();
+    c.fill();
+    c.restore();
+  }
+
+  /* 破晓之辉：墨色长矛，矛头衔光，连接处四角星突出 */
+  function drawSpearArt(c) {
+    var gold = '#c8a34a';
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+
+    // ---- 矛杆：纸白外缘 → 墨色主体 → 墨青高光 ----
+    c.strokeStyle = 'rgba(246,236,212,0.5)';
+    c.lineWidth = 21;
+    c.beginPath();
+    c.moveTo(0, 362);
+    c.lineTo(0, -236);
+    c.stroke();
+    c.strokeStyle = '#17130f';
+    c.lineWidth = 14;
+    c.beginPath();
+    c.moveTo(0, 362);
+    c.lineTo(0, -236);
+    c.stroke();
+    var shaft = c.createLinearGradient(-7, 0, 7, 0);
+    shaft.addColorStop(0, '#0b0a08');
+    shaft.addColorStop(0.42, '#2b241c');
+    shaft.addColorStop(0.62, '#14110d');
+    shaft.addColorStop(1, '#070605');
+    c.strokeStyle = shaft;
+    c.lineWidth = 9.2;
+    c.beginPath();
+    c.moveTo(0, 362);
+    c.lineTo(0, -236);
+    c.stroke();
+    c.strokeStyle = 'rgba(216,180,92,0.32)';
+    c.lineWidth = 1.5;
+    c.beginPath();
+    c.moveTo(3.4, 352);
+    c.lineTo(3.4, -230);
+    c.stroke();
+
+    // ---- 金箍 ----
+    [-198, 150, 322].forEach(function (y) {
+      c.fillStyle = gold;
+      rr(c, -8.5, y, 17, 10, 3);
+      c.fill();
+      c.strokeStyle = 'rgba(23,19,15,0.62)';
+      c.lineWidth = 1.4;
+      c.stroke();
+      c.fillStyle = 'rgba(255,244,214,0.55)';
+      c.fillRect(-6, y + 2, 12, 1.6);
+    });
+
+    // ---- 握把缠绳 ----
+    c.strokeStyle = 'rgba(168,54,43,0.85)';
+    c.lineWidth = 2.8;
+    for (var i = 0; i < 6; i++) {
+      c.beginPath();
+      c.moveTo(-8, -26 + i * 15);
+      c.lineTo(8, -18 + i * 15);
+      c.stroke();
+    }
+
+    // ---- 尾部金锥与流苏 ----
+    var butt = c.createLinearGradient(0, 354, 0, 400);
+    butt.addColorStop(0, '#e8cd88');
+    butt.addColorStop(0.5, '#b9933f');
+    butt.addColorStop(1, '#6f5420');
+    c.beginPath();
+    c.moveTo(-10, 360);
+    c.lineTo(10, 360);
+    c.lineTo(0, 400);
+    c.closePath();
+    c.fillStyle = butt;
+    c.fill();
+    c.strokeStyle = 'rgba(23,19,15,0.75)';
+    c.lineWidth = 1.6;
+    c.stroke();
+    c.fillStyle = gold;
+    c.beginPath();
+    c.arc(0, 374, 4.2, 0, Math.PI * 2);
+    c.fill();
+    tassel(c, 13, 334, 72, 4.6, 'rgba(168,54,43,0.86)');
+
+    // ---- 矛头光晕 ----
+    var glow = c.createRadialGradient(0, -306, 4, 0, -306, 82);
+    glow.addColorStop(0, 'rgba(255,247,222,0.9)');
+    glow.addColorStop(0.26, 'rgba(235,203,124,0.5)');
+    glow.addColorStop(0.62, 'rgba(200,163,74,0.16)');
+    glow.addColorStop(1, 'rgba(200,163,74,0)');
+    c.fillStyle = glow;
+    c.beginPath();
+    c.arc(0, -306, 82, 0, Math.PI * 2);
+    c.fill();
+
+    // ---- 矛头与矛杆连接处：金箍 + 突出四角星 ----
+    c.fillStyle = '#2c2117';
+    rr(c, -14, -256, 28, 30, 5);
+    c.fill();
+    c.strokeStyle = 'rgba(202,164,94,0.92)';
+    c.lineWidth = 2;
+    c.stroke();
+    c.fillStyle = gold;
+    rr(c, -17, -250, 34, 9, 3);
+    c.fill();
+    c.strokeStyle = 'rgba(23,19,15,0.7)';
+    c.lineWidth = 1.2;
+    c.stroke();
+    drawStar4(c, 0, -250, 28, 'rgba(216,180,92,0.95)', 1, 0);
+    drawStar4(c, 0, -250, 12, 'rgba(255,248,226,0.98)', 1, Math.PI / 4);
+    c.strokeStyle = 'rgba(255,244,214,0.7)';
+    c.lineWidth = 1.4;
+    c.beginPath();
+    c.arc(0, -250, 17, 0, Math.PI * 2);
+    c.stroke();
+
+    // ---- 叶形矛头 ----
+    function headPath() {
+      c.beginPath();
+      c.moveTo(0, -374);
+      c.bezierCurveTo(9, -354, 23, -322, 19, -288);
+      c.bezierCurveTo(16, -264, 8, -250, 0, -244);
+      c.bezierCurveTo(-8, -250, -16, -264, -19, -288);
+      c.bezierCurveTo(-23, -322, -9, -354, 0, -374);
+      c.closePath();
+    }
+    headPath();
+    c.strokeStyle = 'rgba(246,236,212,0.55)';
+    c.lineWidth = 12;
+    c.stroke();
+    var blade = c.createLinearGradient(-19, -244, 19, -374);
+    blade.addColorStop(0, '#211b14');
+    blade.addColorStop(0.52, '#3a3125');
+    blade.addColorStop(1, '#0d0b09');
+    headPath();
+    c.fillStyle = blade;
+    c.fill();
+    c.strokeStyle = 'rgba(23,19,15,0.88)';
+    c.lineWidth = 2;
+    c.stroke();
+
+    // 矛头金色中脊
+    var ridge = c.createLinearGradient(0, -244, 0, -370);
+    ridge.addColorStop(0, '#8a6a28');
+    ridge.addColorStop(0.5, '#f0d9a0');
+    ridge.addColorStop(1, '#fff6e0');
+    c.strokeStyle = ridge;
+    c.lineWidth = 3.4;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(0, -250);
+    c.lineTo(0, -362);
+    c.stroke();
+
+    // 矛头侧沿金边与纸白锋线
+    [[-1, 0], [1, 0]].forEach(function (s) {
+      c.strokeStyle = 'rgba(216,180,92,0.78)';
+      c.lineWidth = 1.5;
+      c.beginPath();
+      c.moveTo(s[0] * 2.4, -252);
+      c.bezierCurveTo(s[0] * 13, -276, s[0] * 16, -312, s[0] * 7, -350);
+      c.stroke();
+      c.strokeStyle = 'rgba(246,236,212,0.62)';
+      c.lineWidth = 1.3;
+      c.beginPath();
+      c.moveTo(s[0] * 12.6, -282);
+      c.bezierCurveTo(s[0] * 16.4, -302, s[0] * 14, -326, s[0] * 7.6, -346);
+      c.stroke();
+    });
+
+    // 矛头刻纹
+    c.strokeStyle = 'rgba(216,180,92,0.4)';
+    c.lineWidth = 1;
+    [-1, 1].forEach(function (s) {
+      c.beginPath();
+      c.moveTo(s * 4, -262);
+      c.quadraticCurveTo(s * 10, -282, s * 6, -306);
+      c.stroke();
+    });
+
+    // 锋尖耀光
+    var tipGlow = c.createRadialGradient(0, -360, 1, 0, -356, 26);
+    tipGlow.addColorStop(0, 'rgba(255,255,248,0.98)');
+    tipGlow.addColorStop(0.4, 'rgba(255,238,188,0.62)');
+    tipGlow.addColorStop(1, 'rgba(255,238,188,0)');
+    c.fillStyle = tipGlow;
+    c.beginPath();
+    c.arc(0, -358, 26, 0, Math.PI * 2);
+    c.fill();
+    drawStar4(c, 0, -358, 11, 'rgba(255,250,232,0.96)', 0.95, 0);
+    drawStar4(c, 0, -358, 22, 'rgba(255,240,198,0.55)', 0.8, Math.PI / 4);
+
+    // 对称小星与光芒线
+    drawStar4(c, -27, -300, 7.5, 'rgba(246,236,212,0.85)', 0.8, 0.18);
+    drawStar4(c, 25, -322, 6, 'rgba(216,180,92,0.9)', 0.75, -0.14);
+    c.strokeStyle = 'rgba(246,236,212,0.5)';
+    c.lineWidth = 1.6;
+    [[-0.62, -330], [0, -344], [0.62, -330]].forEach(function (r) {
+      c.beginPath();
+      c.moveTo(Math.sin(r[0]) * 20, r[1]);
+      c.lineTo(Math.sin(r[0]) * 60, r[1] - 20);
+      c.stroke();
+    });
+
+    // 光屑
+    c.fillStyle = 'rgba(246,236,212,0.62)';
+    [[-34, -256, 1.8], [32, -276, 1.5], [-22, -340, 1.2], [18, -352, 1.6], [40, -296, 1.1]].forEach(function (p) {
+      c.beginPath();
+      c.arc(p[0], p[1], p[2], 0, Math.PI * 2);
+      c.fill();
+    });
+  }
+
   function drawWeapon(c, weaponId, x, y, scale, rot, dir) {
     if (!c || !scale) return;
     c.save();
@@ -1154,6 +1404,7 @@
     if (weaponId === 'sword') drawSwordArt(c);
     else if (weaponId === 'staff') drawStaffArt(c);
     else if (weaponId === 'brush') drawBrushArt(c);
+    else if (weaponId === 'spear') drawSpearArt(c);
     else drawBowArt(c, dir || -1);
     c.restore();
   }

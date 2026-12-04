@@ -128,6 +128,11 @@
       this._noiseBurst('bandpass', 1900 * p, 3600 * p, 0.065, 0.07, 0, 1.9);
       this._tone('triangle', 1240 * p, 720 * p, 0.075, 0.035);
       this._noiseBurst('highpass', 5400, 2600, 0.045, 0.022);
+    } else if (weapon === 'spear') {
+      // 破晓：清亮高频，像一线光掠过
+      this._tone('sine', 1800 * p, 2600 * p, 0.07, 0.05);
+      this._noiseBurst('highpass', 5600, 3200, 0.06, 0.05);
+      this._tone('triangle', 2600 * p, 1800 * p, 0.05, 0.025);
     } else {
       this._noiseBurst('bandpass', 2500 * p, 620 * p, 0.1, 0.15, 0, 1.2);
       this._tone('sine', 190, 90, 0.075, 0.09);
@@ -202,6 +207,11 @@
       this._noiseBurst('bandpass', 2600, 320, 0.5, 0.2, 0, 1.1);
       this._tone('triangle', 430, 150, 0.36, 0.06);
       this._noiseBurst('lowpass', 900, 170, 0.42, 0.14, 0.02, 0.8);
+    } else if (weapon === 'spear') {
+      // 破晓：明亮破空，叠加低频推力
+      this._noiseBurst('bandpass', 1800, 5200, 0.26, 0.16, 0, 1.6);
+      this._tone('triangle', 700, 1750, 0.34, 0.055);
+      this._tone('sine', 2400, 1200, 0.3, 0.03);
     } else {
       this._noiseBurst('bandpass', 3200, 300, 0.4, 0.2, 0, 1.4);
       this._tone('sine', 150, 70, 0.25, 0.1);
@@ -229,6 +239,15 @@
       this._tone('sine', 96, 44, 1.1, 0.16, 0.05);
       this._noiseBurst('bandpass', 1200, 3800, 0.9, 0.09, 0.1, 1.4);
       this._tone('sine', 660, 990, 0.8, 0.025, 0.22);
+    } else if (weapon === 'spear') {
+      // 破晓贯日：上升光芒音阶 + 长破空 + 高频泛音
+      var notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+      for (var si = 0; si < notes.length; si++) {
+        this._tone('sine', notes[si], notes[si], 0.55, 0.03, 0.06 + si * 0.09);
+      }
+      this._noiseBurst('highpass', 4200, 7600, 0.7, 0.08, 0.08);
+      this._tone('triangle', 1568, 3136, 0.6, 0.035, 0.42);
+      this._tone('sine', 1568, 784, 0.9, 0.05, 0.55);
     } else {
       this._tone('triangle', 520, 260, 0.9, 0.06, 0.06);
       this._noiseBurst('bandpass', 1800, 4200, 0.9, 0.12, 0.04, 1.6);

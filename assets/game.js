@@ -199,6 +199,25 @@
   function damageMul() { return 1 + accuracyP() / 100; }
   function playerTorso() { return PLAYER.y - playerH * 0.235; }
 
+  /* 当前立绘手持长矛的矛尖位置（用于终极聚光与贯射起点） */
+  function spearTipPos() {
+    var ih = playerH;
+    var iw = ih * 0.75;
+    var baseY = PLAYER.y + 26;
+    var px = PLAYER.x - iw / 2;
+    var py = baseY - ih + 9;
+    var anchor = SKINS.portraitAnchor(state.charId, state.gender);
+    var wp = SKINS.weaponPose('spear', anchor);
+    var sc = (ih / 1024) * anchor.scale;
+    var handX = px + anchor.x * iw;
+    var handY = py + anchor.y * ih;
+    var len = 366;
+    return {
+      x: handX + Math.sin(wp.rot) * len * sc,
+      y: handY - Math.cos(wp.rot) * len * sc
+    };
+  }
+
   /* 长组合伤害倍率：按字母 / 拼音字母总数取档 */
   function lengthMul(word) {
     if (!word) return 1;
@@ -1115,6 +1134,10 @@
       btn.addEventListener('click', function () {
         SOUND.unlock();
         SOUND.ui();
+        var mode = btn.getAttribute('data-duel-mode');
+        if (mode === 'lan' || mode === 'relay') {
+          try { localStorage.setItem('mozhan.duel.mode', mode); } catch (e) {}
+        }
         showView(btn.getAttribute('data-go'));
       });
     });
@@ -2704,11 +2727,24 @@
     state.recoil = 0.55;
     state.charge = 0.9;
     SOUND.ultimate(w);
-    ring(PLAYER.x, playerTorso(), 36, '#b9933f', 460, 0.9);
-    ring(PLAYER.x, playerTorso(), 18, '#a8362b', 300, 0.7);
-    inkBurst(PLAYER.x + 20, playerTorso(), 42, 2.6);
+    ring(PLAYER.x, playerTorso(), 36, w === 'spear' ? '#fff6e0' : '#b9933f', 460, 0.9);
+    ring(PLAYER.x, playerTorso(), 18, w === 'spear' ? '#c8a34a' : '#a8362b', 300, 0.7);
+    if (w === 'spear') {
+      // 破晓以光屑起手，不落墨点
+      for (var sq = 0; sq < 26; sq++) {
+        var sqa = rand(0, Math.PI * 2), sqs = rand(120, 420);
+        state.particles.push({
+          x: PLAYER.x + Math.cos(sqa) * rand(0, 30), y: playerTorso() + Math.sin(sqa) * rand(0, 26),
+          vx: Math.cos(sqa) * sqs, vy: Math.sin(sqa) * sqs - 40,
+          r: rand(1.4, 3.8), life: rand(0.4, 0.8), maxLife: 0.8, gravity: 60,
+          color: sq % 2 ? '#fff6e0' : '#d8b45c', streak: true
+        });
+      }
+    } else {
+      inkBurst(PLAYER.x + 20, playerTorso(), 42, 2.6);
+      stainAt(PLAYER.x + rand(-40, 40), PLAYER.y - rand(30, 120), rand(40, 64), '#17130f', 0.4);
+    }
     addNumber(PLAYER.x, PLAYER.y - 258, '终极', true, false, true);
-    stainAt(PLAYER.x + rand(-40, 40), PLAYER.y - rand(30, 120), rand(40, 64), '#17130f', 0.4);
 
     if (w === 'bow') { ultimateBow(mul); return; }
     if (w === 'sword') {
@@ -2723,6 +2759,18 @@
         type: 'staff', t: 0, dur: 1.25, radius: 40,
         maxR: Math.sqrt(W * W + H * H) + 80,
         dmg: Math.max(1, Math.round(ATK * 4.5 * mul)), hits: {}
+      };
+      return;
+    }
+    if (w === 'spear') {
+      var tip = spearTipPos();
+      state.ultFx = {
+        type: 'spear', t: 0, dur: 1.5, charge: 0.62,
+        dmg: Math.max(1, Math.round(ATK * 4.5 * mul)),
+        qi: Math.max(1, Math.round(ATK * 1.5 * mul)),
+        hits: {}, qiHits: {},
+        x: tip.x, startY: tip.y, tipY: tip.y,
+        launched: false, spark: 0, side: 0
       };
       return;
     }
@@ -2819,6 +2867,75 @@
           stainAt(es.x, es.y, rand(18, 30), '#17130f', 0.35);
         }
       }
+    } else if (fx.type === 'spear') {
+      if (fx.t < fx.charge) {
+        // 聚光：矛尖附近吸附光屑
+        fx.tipY = fx.startY;
+        fx.spark = (fx.spark || 0) + dt;
+        while (fx.spark > 0.045) {
+          fx.spark -= 0.045;
+          var cha = rand(0, Math.PI * 2);
+          var cr = rand(22, 92);
+          state.particles.push({
+            x: fx.x + Math.cos(cha) * cr,
+            y: fx.startY + Math.sin(cha) * cr,
+            vx: -Math.cos(cha) * rand(24, 96),
+            vy: -Math.sin(cha) * rand(24, 96),
+            r: rand(1, 2.8), life: rand(0.2, 0.45), maxLife: 0.45, gravity: 0,
+            color: Math.random() < 0.5 ? '#fff6e0' : '#d8b45c', streak: true
+          });
+        }
+      } else {
+        // 发射：光矛向前贯出，路径两侧生成光气
+        var lp = clamp((fx.t - fx.charge) / (fx.dur - fx.charge), 0, 1);
+        var le = lp * lp;
+        fx.tipY = fx.startY + (-360 - fx.startY) * le;
+        if (!fx.launched) {
+          fx.launched = true;
+          state.flash = Math.max(state.flash, 0.62);
+          state.shake = Math.max(state.shake, 14);
+          ring(fx.x, fx.startY, 18, '#fff6e0', 320, 0.45);
+          ring(fx.x, fx.startY, 10, '#d8b45c', 220, 0.35);
+        }
+        fx.side = (fx.side || 0) + dt;
+        while (fx.side > 0.022) {
+          fx.side -= 0.022;
+          for (var sSide = -1; sSide <= 1; sSide += 2) {
+            var band = 92 + Math.random() * W * 0.24;
+            state.particles.push({
+              x: fx.x + sSide * band,
+              y: fx.tipY + rand(0, Math.max(20, fx.startY - fx.tipY + 40)),
+              vx: sSide * rand(10, 70),
+              vy: rand(-180, 40),
+              r: rand(1.6, 4), life: rand(0.25, 0.6), maxLife: 0.6, gravity: -30,
+              color: Math.random() < 0.5 ? '#fff6e0' : '#d8b45c', streak: true
+            });
+          }
+        }
+        // 直接命中：矛体贯穿
+        for (var si = 0; si < state.enemies.length; si++) {
+          var se2 = state.enemies[si];
+          if (se2.dead || fx.hits[se2.id]) continue;
+          if (se2.y >= fx.tipY - 30 && se2.y <= fx.startY + 60 && Math.abs(se2.x - fx.x) < 90) {
+            fx.hits[se2.id] = 1;
+            hitEnemy(se2, fx.dmg, true);
+            ring(se2.x, se2.y, 12, '#d8b45c', 160, 0.42);
+            ring(se2.x, se2.y, 6, '#fff6e0', 90, 0.3);
+            stainAt(se2.x, se2.y, rand(20, 34), '#17130f', 0.38);
+          }
+        }
+        // 光气命中：沿路径两侧横扫
+        var qiRange = 120 + lp * W * 0.32;
+        for (var qj = 0; qj < state.enemies.length; qj++) {
+          var qe = state.enemies[qj];
+          if (qe.dead || fx.qiHits[qe.id]) continue;
+          if (qe.y >= fx.tipY - 40 && qe.y <= fx.startY + 40 && Math.abs(qe.x - fx.x) < qiRange) {
+            fx.qiHits[qe.id] = 1;
+            hitEnemy(qe, fx.qi, false);
+            ring(qe.x, qe.y, 8, '#d8b45c', 110, 0.3);
+          }
+        }
+      }
     } else if (fx.type === 'brush') {
       var u = clamp(fx.t / fx.dur, 0, 1);
       var pass = u < 0.5 ? 0 : 1;
@@ -2874,6 +2991,22 @@
       } else if (fx.type === 'staff') {
         ring(PLAYER.x, playerTorso(), 60, '#2f4257', W * 0.8, 0.8);
         state.flash = Math.max(state.flash, 0.4);
+      } else if (fx.type === 'spear') {
+        // 破晓收尾：天顶金光爆裂
+        var spx = fx.x || PLAYER.x, spy = -60;
+        ring(spx, spy, 20, '#fff6e0', 420, 0.6);
+        ring(spx, spy, 40, '#d8b45c', 300, 0.5);
+        state.flash = Math.max(state.flash, 0.55);
+        state.shake = Math.max(state.shake, 12);
+        for (var pg = 0; pg < 22; pg++) {
+          var pga = rand(0, Math.PI * 2), pgs = rand(120, 560);
+          state.particles.push({
+            x: spx + Math.cos(pga) * rand(0, 40), y: spy + Math.sin(pga) * rand(0, 30),
+            vx: Math.cos(pga) * pgs, vy: Math.sin(pga) * pgs - 40,
+            r: rand(1.4, 4), life: rand(0.5, 1.0), maxLife: 1.0, gravity: 80,
+            color: pg % 3 === 0 ? '#fff6e0' : '#d8b45c', streak: pg % 2 === 0
+          });
+        }
       } else {
         // 龙归墨海：末端墨爆收尾，全场再结算一次
         var bx = W * 0.5, by = H * 0.48;
@@ -2928,7 +3061,7 @@
     state.projectiles.push({
       kind: 'light', weapon: state.weapon, x: PLAYER.x + 30, y: playerTorso(),
       tx: target.x, ty: target.y, target: target, dmg: dmg,
-      speed: state.weapon === 'staff' ? 720 : state.weapon === 'sword' ? 1100 : state.weapon === 'brush' ? 920 : 1000,
+      speed: state.weapon === 'staff' ? 720 : state.weapon === 'sword' ? 1100 : state.weapon === 'brush' ? 920 : state.weapon === 'spear' ? 1250 : 1000,
       t: 0, life: 1.6, trail: [], dead: false, angle: ang, pw: pw
     });
     muzzleFlash(ang);
@@ -2978,7 +3111,7 @@
         x: PLAYER.x + 30, y: playerTorso(),
         tx: target ? target.x : PLAYER.x, ty: target ? target.y : 180,
         target: target, dmg: dmg,
-        speed: state.weapon === 'bow' ? 780 : state.weapon === 'brush' ? 900 : 980,
+        speed: state.weapon === 'bow' ? 780 : state.weapon === 'brush' ? 900 : state.weapon === 'spear' ? 1080 : 980,
         t: 0, life: 2.2, trail: [], dead: false,
         angle: target ? Math.atan2(target.y - (playerTorso()), target.x - PLAYER.x) : -Math.PI / 2,
         pw: pw
@@ -4015,7 +4148,7 @@
         stainAt(e.x + rand(-40, 40), e.y + rand(-36, 36), rand(10, 22), '#17130f', 0.36);
       }
     }
-    var accent = p.weapon === 'sword' ? '#a8362b' : p.weapon === 'staff' ? '#c4703d' : p.weapon === 'brush' ? '#2f4257' : '#201b15';
+    var accent = p.weapon === 'sword' ? '#a8362b' : p.weapon === 'staff' ? '#c4703d' : p.weapon === 'brush' ? '#2f4257' : p.weapon === 'spear' ? '#d8b45c' : '#201b15';
     var splashes = heavy ? 8 : 3;
     for (var q = 0; q < splashes; q++) {
       var qa = rand(0, Math.PI * 2);
@@ -4030,6 +4163,17 @@
     }
     if (p.weapon === 'staff') {
       ring(e.x, e.y, 5, heavy ? '#c0503c' : '#2f4257', heavy ? 74 : 34, 0.26);
+    }
+    if (p.weapon === 'spear') {
+      ring(e.x, e.y, 6, '#d8b45c', heavy ? 92 : 46, heavy ? 0.34 : 0.22);
+      for (var sp4 = 0; sp4 < (heavy ? 7 : 3); sp4++) {
+        var sa = rand(0, Math.PI * 2), ss = rand(120, heavy ? 380 : 240);
+        state.particles.push({
+          x: e.x, y: e.y, vx: Math.cos(sa) * ss, vy: Math.sin(sa) * ss - 20,
+          r: rand(1.2, heavy ? 3 : 2.2), life: rand(0.2, 0.45), maxLife: 0.45, gravity: 120,
+          color: Math.random() < 0.45 ? '#fff6e0' : '#d8b45c', streak: true
+        });
+      }
     }
     if (heavy) {
       ring(e.x, e.y, 8, '#17130f', 130, 0.42);
@@ -4247,7 +4391,7 @@
       });
     }
     // 出锋：短促的笔锋飞白
-    var accent = state.weapon === 'sword' ? '#a8362b' : state.weapon === 'staff' ? '#c4703d' : state.weapon === 'brush' ? '#2f4257' : '#201b15';
+    var accent = state.weapon === 'sword' ? '#a8362b' : state.weapon === 'staff' ? '#c4703d' : state.weapon === 'brush' ? '#2f4257' : state.weapon === 'spear' ? '#d8b45c' : '#201b15';
     for (var j = 0; j < 4 + state.tier * 2; j++) {
       var fa = ang + rand(-0.32, 0.32);
       var fs = rand(220, 520);
@@ -6092,7 +6236,7 @@
       c.save();
       c.globalAlpha = Math.min(0.6, state.charge);
       var cg = c.createRadialGradient(handX, torsoY, 2, handX, torsoY, 86 * pf);
-      var wcol = state.weapon === 'sword' ? '190,170,120' : state.weapon === 'staff' ? '150,110,90' : state.weapon === 'brush' ? '74,112,142' : '168,54,43';
+      var wcol = state.weapon === 'sword' ? '190,170,120' : state.weapon === 'staff' ? '150,110,90' : state.weapon === 'brush' ? '74,112,142' : state.weapon === 'spear' ? '216,180,92' : '168,54,43';
       cg.addColorStop(0, 'rgba(' + wcol + ',0.55)');
       cg.addColorStop(1, 'rgba(' + wcol + ',0)');
       c.fillStyle = cg;
@@ -6873,6 +7017,193 @@
     ART.swordHeavy = makeSprite(286, 316, function (g, w, h) { paintSwordQi(g, w / 2, h / 2, true); });
     ART.orb = makeSprite(124, 124, function (g, w, h) { paintOrb(g, w / 2, h / 2); });
     ART.inkDot = makeSprite(104, 74, function (g, w, h) { paintInkDot(g, w * 0.62, h / 2); });
+    ART.spearLight = makeSprite(150, 60, function (g, w, h) { paintSpearLight(g, w * 0.56, h / 2); });
+    ART.spearHeavy = makeSprite(280, 90, function (g, w, h) { paintSpearHeavy(g, w * 0.6, h / 2); });
+  }
+
+  /* 四角星路径：供光体矛头与终极光矛共用 */
+  function star4Path(c, x, y, r, rot) {
+    var rot0 = rot || 0;
+    c.beginPath();
+    for (var i = 0; i < 8; i++) {
+      var rr = i % 2 === 0 ? r : r * 0.24;
+      var a = rot0 + i * Math.PI / 4;
+      var px = x + Math.cos(a) * rr;
+      var py = y + Math.sin(a) * rr;
+      if (i === 0) c.moveTo(px, py);
+      else c.lineTo(px, py);
+    }
+    c.closePath();
+  }
+
+  /* 光体矛头：金白亮核 + 尾流光束，不画实体矛头 */
+  function paintSpearLight(g, cx, cy) {
+    g.translate(cx, cy);
+    g.lineCap = 'round';
+    // 尾流
+    var tail = g.createLinearGradient(-66, 0, 2, 0);
+    tail.addColorStop(0, 'rgba(216,180,92,0)');
+    tail.addColorStop(0.55, 'rgba(235,203,124,0.35)');
+    tail.addColorStop(1, 'rgba(255,247,222,0.82)');
+    g.strokeStyle = tail;
+    g.lineWidth = 5;
+    g.beginPath();
+    g.moveTo(-64, 0);
+    g.lineTo(0, 0);
+    g.stroke();
+    g.globalAlpha = 0.32;
+    g.strokeStyle = 'rgba(216,180,92,0.35)';
+    g.lineWidth = 14;
+    g.beginPath();
+    g.moveTo(-58, 0);
+    g.lineTo(-6, 0);
+    g.stroke();
+    g.globalAlpha = 1;
+    // 光晕
+    var halo = g.createRadialGradient(8, 0, 3, 8, 0, 32);
+    halo.addColorStop(0, 'rgba(255,250,232,0.9)');
+    halo.addColorStop(0.4, 'rgba(235,203,124,0.38)');
+    halo.addColorStop(1, 'rgba(216,180,92,0)');
+    g.fillStyle = halo;
+    g.beginPath();
+    g.arc(8, 0, 32, 0, Math.PI * 2);
+    g.fill();
+    // 叶形光矛头
+    var bl = g.createLinearGradient(-14, 0, 46, 0);
+    bl.addColorStop(0, 'rgba(216,180,92,0.5)');
+    bl.addColorStop(0.45, 'rgba(255,240,198,0.94)');
+    bl.addColorStop(1, 'rgba(255,255,250,1)');
+    g.beginPath();
+    g.moveTo(46, 0);
+    g.bezierCurveTo(34, -12, 12, -15, -2, -9);
+    g.lineTo(-14, -6);
+    g.lineTo(-14, 6);
+    g.lineTo(-2, 9);
+    g.bezierCurveTo(12, 15, 34, 12, 46, 0);
+    g.closePath();
+    g.fillStyle = bl;
+    g.fill();
+    // 亮核
+    g.fillStyle = 'rgba(255,255,252,0.98)';
+    g.beginPath();
+    g.ellipse(12, 0, 17, 4.6, 0, 0, Math.PI * 2);
+    g.fill();
+    // 连接处四角星
+    g.fillStyle = 'rgba(255,246,220,0.92)';
+    star4Path(g, -4, 0, 12, Math.PI / 4);
+    g.fill();
+    g.globalAlpha = 0.7;
+    g.fillStyle = 'rgba(235,203,124,0.8)';
+    star4Path(g, 22, 0, 7, 0);
+    g.fill();
+    g.globalAlpha = 1;
+    // 光屑
+    g.fillStyle = 'rgba(255,247,222,0.8)';
+    [[-34, -6, 1.4], [-24, 7, 1.1], [32, -9, 1.2], [28, 10, 1]].forEach(function (q) {
+      g.beginPath();
+      g.arc(q[0], q[1], q[2], 0, Math.PI * 2);
+      g.fill();
+    });
+  }
+
+  /* 光体长矛：整柄长矛的光芒形态 */
+  function paintSpearHeavy(g, cx, cy) {
+    g.translate(cx, cy);
+    g.lineCap = 'round';
+    // 尾光
+    var tail = g.createLinearGradient(-126, 0, -20, 0);
+    tail.addColorStop(0, 'rgba(216,180,92,0)');
+    tail.addColorStop(0.6, 'rgba(235,203,124,0.28)');
+    tail.addColorStop(1, 'rgba(255,247,222,0.6)');
+    g.strokeStyle = tail;
+    g.lineWidth = 8;
+    g.beginPath();
+    g.moveTo(-124, 0);
+    g.lineTo(-16, 0);
+    g.stroke();
+    g.globalAlpha = 0.24;
+    g.strokeStyle = 'rgba(216,180,92,0.4)';
+    g.lineWidth = 26;
+    g.beginPath();
+    g.moveTo(-112, 0);
+    g.lineTo(-30, 0);
+    g.stroke();
+    g.globalAlpha = 1;
+    // 光晕
+    var halo = g.createRadialGradient(26, 0, 4, 26, 0, 62);
+    halo.addColorStop(0, 'rgba(255,250,232,0.82)');
+    halo.addColorStop(0.36, 'rgba(235,203,124,0.3)');
+    halo.addColorStop(1, 'rgba(216,180,92,0)');
+    g.fillStyle = halo;
+    g.beginPath();
+    g.arc(26, 0, 62, 0, Math.PI * 2);
+    g.fill();
+    // 光杆
+    var shaft = g.createLinearGradient(-110, 0, 8, 0);
+    shaft.addColorStop(0, 'rgba(216,180,92,0.15)');
+    shaft.addColorStop(0.7, 'rgba(255,240,198,0.7)');
+    shaft.addColorStop(1, 'rgba(255,255,250,0.95)');
+    g.strokeStyle = shaft;
+    g.lineWidth = 5;
+    g.beginPath();
+    g.moveTo(-112, 0);
+    g.lineTo(4, 0);
+    g.stroke();
+    g.globalAlpha = 0.5;
+    g.strokeStyle = 'rgba(255,247,222,0.7)';
+    g.lineWidth = 1.6;
+    g.beginPath();
+    g.moveTo(-104, -3.4);
+    g.lineTo(2, -1.6);
+    g.stroke();
+    g.globalAlpha = 1;
+    // 金箍光节
+    [-92, -62, -32].forEach(function (x) {
+      g.fillStyle = 'rgba(255,240,198,0.85)';
+      g.fillRect(x, -5, 3, 10);
+    });
+    // 叶形光矛头
+    var bl = g.createLinearGradient(0, 0, 118, 0);
+    bl.addColorStop(0, 'rgba(216,180,92,0.55)');
+    bl.addColorStop(0.4, 'rgba(255,240,198,0.95)');
+    bl.addColorStop(1, 'rgba(255,255,252,1)');
+    g.beginPath();
+    g.moveTo(118, 0);
+    g.bezierCurveTo(96, -18, 56, -22, 30, -13);
+    g.lineTo(14, -8);
+    g.lineTo(14, 8);
+    g.lineTo(30, 13);
+    g.bezierCurveTo(56, 22, 96, 18, 118, 0);
+    g.closePath();
+    g.fillStyle = bl;
+    g.fill();
+    // 亮核与中脊
+    g.fillStyle = 'rgba(255,255,252,0.98)';
+    g.beginPath();
+    g.ellipse(44, 0, 38, 5.4, 0, 0, Math.PI * 2);
+    g.fill();
+    g.strokeStyle = 'rgba(255,255,250,0.9)';
+    g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(16, 0);
+    g.lineTo(110, 0);
+    g.stroke();
+    // 连接处四角星
+    g.fillStyle = 'rgba(255,248,226,0.96)';
+    star4Path(g, 14, 0, 18, Math.PI / 4);
+    g.fill();
+    g.globalAlpha = 0.75;
+    g.fillStyle = 'rgba(255,255,250,0.9)';
+    star4Path(g, 14, 0, 8, 0);
+    g.fill();
+    g.globalAlpha = 1;
+    // 对称光屑
+    [[-70, -12, 1.6], [-46, 10, 1.2], [58, -18, 1.4], [74, 14, 1.1], [-18, -16, 1], [96, -10, 1.2]].forEach(function (q) {
+      g.fillStyle = 'rgba(255,247,222,0.78)';
+      g.beginPath();
+      g.arc(q[0], q[1], q[2], 0, Math.PI * 2);
+      g.fill();
+    });
   }
 
   /* 箭：笔锋形箭镞 + 纸羽 + 尾流墨痕 */
@@ -7341,7 +7672,200 @@
     if (!fx) return;
     if (fx.type === 'sword') drawUltimateSword(fx);
     else if (fx.type === 'staff') drawUltimateStaff(fx);
+    else if (fx.type === 'spear') drawUltimateSpear(fx);
     else if (fx.type === 'brush') drawUltimateBrush(fx);
+  }
+
+  /* 矛 · 破晓贯日：聚光、贯射、路径光气 */
+  function drawUltimateSpear(fx) {
+    var c = ctx;
+    var cx = fx.x || PLAYER.x;
+    c.save();
+    c.lineCap = 'round';
+
+    if (!fx.launched) {
+      var ch = clamp(fx.t / fx.charge, 0, 1);
+      var py = fx.startY;
+      // 聚光大光晕
+      var gl = c.createRadialGradient(cx, py, 4, cx, py, 70 + ch * 96);
+      gl.addColorStop(0, 'rgba(255,236,168,' + (0.58 + ch * 0.34) + ')');
+      gl.addColorStop(0.35, 'rgba(214,150,52,' + (0.28 + ch * 0.3) + ')');
+      gl.addColorStop(1, 'rgba(168,110,30,0)');
+      c.fillStyle = gl;
+      c.beginPath();
+      c.arc(cx, py, 70 + ch * 96, 0, Math.PI * 2);
+      c.fill();
+      // 旋转光环
+      c.strokeStyle = 'rgba(178,124,38,' + (0.36 + ch * 0.5) + ')';
+      c.lineWidth = 1.8 + ch * 2;
+      c.beginPath();
+      c.arc(cx, py, 34 + ch * 44, state.time * 2.2, state.time * 2.2 + 2.4);
+      c.stroke();
+      c.strokeStyle = 'rgba(230,178,74,' + (0.32 + ch * 0.45) + ')';
+      c.lineWidth = 1.4;
+      c.beginPath();
+      c.arc(cx, py, 52 + ch * 48, -state.time * 1.7, -state.time * 1.7 + 1.7);
+      c.stroke();
+      // 对称分布的四角星与菱形
+      for (var i = 0; i < 8; i++) {
+        var ang = i * Math.PI * 2 / 8 + state.time * 0.6;
+        var rad = (44 + ch * 58) * (i % 2 ? 0.72 : 1);
+        var sx = cx + Math.cos(ang) * rad;
+        var sy = py + Math.sin(ang) * rad;
+        c.fillStyle = i % 2 ? 'rgba(255,246,214,0.95)' : 'rgba(196,140,44,0.95)';
+        star4Path(c, sx, sy, (i % 2 ? 6 : 10) * (0.7 + ch * 0.7), ang + Math.PI / 4);
+        c.fill();
+        c.strokeStyle = 'rgba(120,78,20,0.45)';
+        c.lineWidth = 1;
+        c.stroke();
+        if (i % 2 === 0) {
+          c.save();
+          c.translate(sx, sy);
+          c.rotate(ang);
+          c.fillStyle = 'rgba(238,198,116,0.75)';
+          c.beginPath();
+          c.moveTo(0, -4);
+          c.lineTo(4, 0);
+          c.lineTo(0, 4);
+          c.lineTo(-4, 0);
+          c.closePath();
+          c.fill();
+          c.restore();
+        }
+      }
+      // 光丝
+      for (var l = 0; l < 10; l++) {
+        var la = l * Math.PI * 2 / 10 + state.time * 0.9;
+        c.strokeStyle = 'rgba(196,140,44,' + (0.22 + ch * 0.45) + ')';
+        c.lineWidth = 1.3;
+        c.beginPath();
+        c.moveTo(cx + Math.cos(la) * (26 + ch * 30), py + Math.sin(la) * (26 + ch * 30));
+        c.lineTo(cx + Math.cos(la) * (66 + ch * 94), py + Math.sin(la) * (66 + ch * 94));
+        c.stroke();
+      }
+    } else {
+      var topY = fx.tipY;
+      var botY = fx.startY;
+      var lp2 = clamp((fx.t - fx.charge) / Math.max(0.01, fx.dur - fx.charge), 0, 1);
+      var spread = 120 + lp2 * W * 0.32;
+      // 路径两侧光气
+      for (var sd = -1; sd <= 1; sd += 2) {
+        var grad = c.createLinearGradient(cx + sd * 24, botY, cx + sd * (spread * 0.7), topY);
+        grad.addColorStop(0, 'rgba(222,168,72,0.4)');
+        grad.addColorStop(0.5, 'rgba(238,198,116,0.24)');
+        grad.addColorStop(1, 'rgba(222,168,72,0)');
+        c.strokeStyle = grad;
+        c.lineWidth = 18;
+        c.beginPath();
+        c.moveTo(cx + sd * 24, botY);
+        c.quadraticCurveTo(cx + sd * (spread * 0.35), (topY + botY) / 2, cx + sd * 38, topY);
+        c.stroke();
+        c.strokeStyle = 'rgba(196,140,44,0.42)';
+        c.lineWidth = 7;
+        c.beginPath();
+        c.moveTo(cx + sd * 52, botY);
+        c.quadraticCurveTo(cx + sd * (spread * 0.62), (topY + botY) / 2, cx + sd * 58, topY);
+        c.stroke();
+        c.strokeStyle = 'rgba(255,246,214,0.5)';
+        c.lineWidth = 2.6;
+        c.beginPath();
+        c.moveTo(cx + sd * 40, botY);
+        c.quadraticCurveTo(cx + sd * (spread * 0.5), (topY + botY) / 2, cx + sd * 30, topY);
+        c.stroke();
+      }
+      // 光矛本体：外层琥珀光晕 + 金色枪身 + 白色芯线
+      var aura = c.createLinearGradient(cx, botY, cx, topY);
+      aura.addColorStop(0, 'rgba(214,150,52,0.16)');
+      aura.addColorStop(0.5, 'rgba(230,178,74,0.4)');
+      aura.addColorStop(1, 'rgba(255,236,168,0.75)');
+      c.strokeStyle = aura;
+      c.lineWidth = 18;
+      c.beginPath();
+      c.moveTo(cx, botY);
+      c.lineTo(cx, topY + 20);
+      c.stroke();
+      var bodyGrad = c.createLinearGradient(cx, botY, cx, topY);
+      bodyGrad.addColorStop(0, 'rgba(150,96,26,0.7)');
+      bodyGrad.addColorStop(0.5, 'rgba(214,150,52,0.95)');
+      bodyGrad.addColorStop(1, 'rgba(255,236,168,1)');
+      c.strokeStyle = bodyGrad;
+      c.lineWidth = 8;
+      c.beginPath();
+      c.moveTo(cx, botY);
+      c.lineTo(cx, topY + 18);
+      c.stroke();
+      c.strokeStyle = 'rgba(255,253,244,0.95)';
+      c.lineWidth = 2.6;
+      c.beginPath();
+      c.moveTo(cx, botY);
+      c.lineTo(cx, topY + 10);
+      c.stroke();
+      // 巨型矛头
+      var headLen = 120;
+      var headW = 40;
+      c.beginPath();
+      c.moveTo(cx, topY - headLen);
+      c.bezierCurveTo(cx + headW * 0.7, topY - headLen * 0.55, cx + headW, topY - headLen * 0.25, cx + 10, topY);
+      c.lineTo(cx - 10, topY);
+      c.bezierCurveTo(cx - headW, topY - headLen * 0.25, cx - headW * 0.7, topY - headLen * 0.55, cx, topY - headLen);
+      c.closePath();
+      var headGrad = c.createLinearGradient(cx, topY - headLen, cx, topY);
+      headGrad.addColorStop(0, 'rgba(255,250,228,0.98)');
+      headGrad.addColorStop(0.45, 'rgba(235,196,110,0.96)');
+      headGrad.addColorStop(1, 'rgba(168,110,30,0.88)');
+      c.fillStyle = headGrad;
+      c.fill();
+      c.strokeStyle = 'rgba(120,78,20,0.5)';
+      c.lineWidth = 2;
+      c.stroke();
+      // 连接处四角星
+      c.fillStyle = 'rgba(255,248,224,0.98)';
+      star4Path(c, cx, topY, 28, Math.PI / 4);
+      c.fill();
+      c.strokeStyle = 'rgba(150,96,26,0.65)';
+      c.lineWidth = 1.6;
+      c.stroke();
+      c.fillStyle = 'rgba(196,140,44,0.95)';
+      star4Path(c, cx, topY, 14, 0);
+      c.fill();
+      // 矛头光晕
+      var hg = c.createRadialGradient(cx, topY - headLen * 0.5, 4, cx, topY - headLen * 0.5, headLen * 0.9);
+      hg.addColorStop(0, 'rgba(255,236,168,0.55)');
+      hg.addColorStop(0.4, 'rgba(214,150,52,0.28)');
+      hg.addColorStop(1, 'rgba(214,150,52,0)');
+      c.fillStyle = hg;
+      c.beginPath();
+      c.arc(cx, topY - headLen * 0.5, headLen * 0.9, 0, Math.PI * 2);
+      c.fill();
+      // 路径两侧对称星芒与菱形
+      for (var st = 0; st < 6; st++) {
+        var sy2 = botY - (botY - topY) * (st + 0.5) / 6;
+        for (var sgn = -1; sgn <= 1; sgn += 2) {
+          var sxx = cx + sgn * (70 + (st % 3) * 34);
+          c.fillStyle = st % 2 ? 'rgba(255,246,214,0.85)' : 'rgba(196,140,44,0.88)';
+          star4Path(c, sxx, sy2, 7 + (st % 2) * 4, Math.PI / 4);
+          c.fill();
+          c.strokeStyle = 'rgba(120,78,20,0.4)';
+          c.lineWidth = 1;
+          c.stroke();
+          c.save();
+          c.translate(sxx + sgn * 18, sy2 + 15);
+          c.rotate(Math.PI / 4);
+          c.fillStyle = 'rgba(238,198,116,0.7)';
+          c.fillRect(-3.5, -3.5, 7, 7);
+          c.restore();
+        }
+      }
+      // 顶部爆闪
+      if (topY < -220) {
+        var fl = clamp((-220 - topY) / 140, 0, 1);
+        c.fillStyle = 'rgba(255,240,190,' + (fl * 0.45) + ')';
+        c.beginPath();
+        c.arc(cx, topY, 90 + fl * 60, 0, Math.PI * 2);
+        c.fill();
+      }
+    }
+    c.restore();
   }
 
   function drawUltimateSword(fx) {
@@ -7797,7 +8321,7 @@
       for (var t = 1; t < p.trail.length; t++) {
         var kt = t / p.trail.length;
         c.globalAlpha = kt * 0.24;
-        c.strokeStyle = p.kind === 'heavy' ? '#7d2119' : p.weapon === 'brush' ? '#2f4257' : '#17130f';
+        c.strokeStyle = p.kind === 'heavy' ? (p.weapon === 'spear' ? '#c8a34a' : '#7d2119') : p.weapon === 'brush' ? '#2f4257' : p.weapon === 'spear' ? '#d8b45c' : '#17130f';
         c.lineWidth = (p.kind === 'heavy' ? 6 : 3.4) * kt;
         c.beginPath();
         c.moveTo(p.trail[t - 1].x, p.trail[t - 1].y);
@@ -7813,9 +8337,23 @@
       if (p.kind === 'heavy') {
         var wob = 0.55 + 0.45 * Math.sin(state.time * 18 + p.t * 30);
         c.globalAlpha = 0.12 + wob * 0.08;
-        c.fillStyle = p.weapon === 'sword' ? '#a8362b' : '#17130f';
+        c.fillStyle = p.weapon === 'sword' ? '#a8362b' : p.weapon === 'spear' ? 'rgba(216,180,92,0.9)' : '#17130f';
         c.beginPath();
         c.ellipse(-24, 0, 46, 10, 0, 0, Math.PI * 2);
+        c.fill();
+        c.globalAlpha = 1;
+      }
+
+      if (p.weapon === 'spear') {
+        var sgr = p.kind === 'heavy' ? 58 : 30;
+        c.globalAlpha = 0.32 + 0.16 * Math.sin(state.time * 16 + p.t * 24);
+        var sg = c.createRadialGradient(0, 0, 2, 0, 0, sgr);
+        sg.addColorStop(0, 'rgba(255,250,232,0.78)');
+        sg.addColorStop(0.4, 'rgba(235,203,124,0.32)');
+        sg.addColorStop(1, 'rgba(216,180,92,0)');
+        c.fillStyle = sg;
+        c.beginPath();
+        c.arc(0, 0, sgr, 0, Math.PI * 2);
         c.fill();
         c.globalAlpha = 1;
       }
@@ -7824,7 +8362,9 @@
         ? (p.kind === 'heavy' ? ART.arrowHeavy : ART.arrow)
         : p.weapon === 'sword'
           ? (p.kind === 'heavy' ? ART.swordHeavy : ART.sword)
-          : p.weapon === 'brush' ? ART.inkDot : ART.orb;
+          : p.weapon === 'spear'
+            ? (p.kind === 'heavy' ? ART.spearHeavy : ART.spearLight)
+            : p.weapon === 'brush' ? ART.inkDot : ART.orb;
       var sway = p.weapon === 'staff' ? 1 + Math.sin(state.time * 11 + p.t * 24) * 0.045 : 1;
       var pw = p.pw || 1;
       c.drawImage(sp, -sp._w / 2 * sway * pw, -sp._h / 2 * sway * pw, sp._w * sway * pw, sp._h * sway * pw);

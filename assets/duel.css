@@ -40,26 +40,29 @@
 .duel-lobby {
   flex: 1;
   display: grid;
-  grid-template-columns: minmax(300px, 400px) 1fr;
-  gap: 26px;
-  padding-top: 26px;
+  grid-template-columns: minmax(280px, 340px) 1fr;
+  gap: 22px;
+  padding-top: 22px;
   align-items: start;
 }
 .duel-card {
   background: rgba(247, 240, 226, 0.62);
   border: 1px solid var(--line);
-  padding: 24px 24px 22px;
+  padding: 18px 20px 16px;
   box-shadow: 0 12px 30px rgba(23, 19, 15, 0.05);
 }
-.duel-card h3 { margin: 0 0 16px; font-family: var(--serif); font-size: 24px; letter-spacing: 0.1em; font-weight: 600; }
-.duel-field { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
-.duel-field > span { flex: 0 0 52px; font-family: var(--mono); font-size: 10px; letter-spacing: 0.16em; color: var(--ink-3); }
+.duel-card h3 { margin: 0 0 12px; font-family: var(--serif); font-size: 20px; letter-spacing: 0.1em; font-weight: 600; }
+.duel-field { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.duel-row { display: flex; gap: 10px; margin-bottom: 8px; }
+.duel-row .duel-field { flex: 1; margin-bottom: 0; }
+.duel-row .duel-field > span { flex: 0 0 38px; }
+.duel-field > span { flex: 0 0 44px; font-family: var(--mono); font-size: 10px; letter-spacing: 0.14em; color: var(--ink-3); }
 .duel-field input {
   flex: 1;
   min-width: 0;
   border: 1px solid var(--line);
   background: rgba(255, 252, 244, 0.72);
-  padding: 9px 12px;
+  padding: 7px 10px;
   font-family: var(--sans);
   font-size: 13px;
   color: var(--ink);
@@ -68,19 +71,24 @@
 }
 .duel-field input:focus { border-color: var(--seal); }
 .duel-sub {
-  margin: 18px 0 8px;
+  margin: 12px 0 6px;
   font-family: var(--mono);
   font-size: 10px;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.16em;
   color: var(--ink-3);
 }
-.duel-opts { display: flex; flex-direction: column; gap: 8px; margin-bottom: 18px; }
-.duel-card .es-opt { border: 1px solid var(--line); padding: 10px 12px; background: rgba(255, 252, 244, 0.5); }
+.duel-opts { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+.duel-opts.inline { flex-direction: row; flex-wrap: wrap; gap: 6px; }
+.duel-opts.inline .es-opt { flex: 1; min-width: 88px; padding: 6px 8px; text-align: center; }
+.duel-opts.inline .es-opt em { display: none; }
+.duel-card .es-opt { border: 1px solid var(--line); padding: 7px 10px; background: rgba(255, 252, 244, 0.5); }
 .duel-card .es-opt input { accent-color: var(--seal); }
-.duel-card .es-opt span { font-size: 13px; }
-.duel-card .es-opt em { display: block; margin-top: 2px; font-style: normal; font-size: 11px; color: var(--ink-4); letter-spacing: 0.02em; }
+.duel-card .es-opt span { font-size: 12px; }
+.duel-card .es-opt em { display: block; margin-top: 1px; font-style: normal; font-size: 10px; color: var(--ink-4); letter-spacing: 0.02em; }
 .duel-card .btn { width: 100%; }
-.duel-hint { margin: 12px 0 0; font-size: 11px; line-height: 1.7; color: var(--ink-4); }
+.duel-hint { margin: 10px 0 0; font-size: 11px; line-height: 1.6; color: var(--ink-4); }
+.duel-tip { margin: 0 0 10px; padding: 8px 10px; font-size: 11px; line-height: 1.6; color: var(--ink-3); background: rgba(23, 19, 15, 0.04); border-left: 2px solid var(--seal, #a8362b); }
+.duel-tip code { font-family: var(--mono); font-size: 10px; background: rgba(23, 19, 15, 0.06); padding: 1px 4px; }
 .duel-hint code { font-family: var(--mono); font-size: 10px; background: rgba(23, 19, 15, 0.06); padding: 1px 4px; }
 
 .duel-rooms-head { display: flex; align-items: center; justify-content: space-between; }
@@ -119,6 +127,8 @@
   text-align: center;
 }
 .duel-roombox h2 { margin: 0 0 10px; font-family: var(--serif); font-size: 34px; letter-spacing: 0.16em; font-weight: 600; }
+.duel-room-code { margin: 0 0 16px; font-size: 13px; color: var(--ink-2); letter-spacing: 0.06em; }
+.duel-room-code b { font-family: var(--mono); font-size: 18px; letter-spacing: 0.2em; color: var(--accent, #a8362b); margin-left: 6px; }
 .duel-room-meta { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin: 0 0 24px; }
 .duel-room-meta span {
   font-family: var(--mono);

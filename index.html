@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>墨战 · 键影 —— 打字闯关</title>
+<title>墨战 · 键影 —— 打字闯关【破晓】</title>
 <meta name="description" content="水墨风打字闯关：键入词句，以墨为刃，斩尽来敌。">
 <script>
 /* 资源加载失败兜底：脚本或样式没能取到时留下标记，extra.js 会给出提示 */
@@ -14,10 +14,34 @@ window.addEventListener('error', function (e) {
   }
 }, true);
 </script>
+<style>
+/* 【破晓】启动加载层：全屏 DawnLoading，内联底色保证首帧纯白不闪 */
+#dawn-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  background: #ffffff;
+  opacity: 1;
+  transition: opacity 0.55s cubic-bezier(0.22, 0.61, 0.36, 1);
+  will-change: opacity;
+}
+#dawn-loader.is-done {
+  opacity: 0;
+  pointer-events: none;
+}
+#dawn-loader .dawn-loading__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #ffffff;
+}
+</style>
 <link rel="stylesheet" href="assets/styles.css">
 <link rel="stylesheet" href="assets/duel.css">
 </head>
 <body data-view="home">
+
+<div id="dawn-loader" aria-hidden="true"></div>
 
 <div class="ink-scene" aria-hidden="true">
   <svg class="ink-svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
@@ -85,6 +109,7 @@ window.addEventListener('error', function (e) {
       </header>
 
       <div class="home-hero">
+        <p class="hero-series">【破晓】</p>
         <p class="hero-kicker">INK · KEY · BLADE</p>
         <div class="hero-title-row">
           <h1 class="hero-title">墨战</h1>
@@ -154,10 +179,14 @@ window.addEventListener('error', function (e) {
         </section>
 
         <section class="home-group">
-          <header class="hg-head"><span class="hg-num">伍</span><h2>联机</h2><em>LAN VERSUS</em></header>
+          <header class="hg-head"><span class="hg-num">伍</span><h2>联机</h2><em>VERSUS</em></header>
           <div class="hg-list">
-            <button class="entry" data-go="duel" type="button">
-              <span class="entry-main"><b>联机对战</b><i>局域网同题对坐，输入即攻，攻守相消</i></span>
+            <button class="entry" data-go="duel" data-duel-mode="lan" type="button">
+              <span class="entry-main"><b>局域网联机</b><i>同一 Wi-Fi 下同题对坐，自动发现房间</i></span>
+              <span class="entry-arrow">→</span>
+            </button>
+            <button class="entry" data-go="duel" data-duel-mode="relay" type="button">
+              <span class="entry-main"><b>远程联机</b><i>通过公网中继服，跨网络开房对坐</i></span>
               <span class="entry-arrow">→</span>
             </button>
           </div>
@@ -171,7 +200,7 @@ window.addEventListener('error', function (e) {
               <span class="mode-dot"></span>
             </button>
             <button class="entry" data-go="skins" type="button">
-              <span class="entry-main"><b>皮肤装扮</b><i>四角色 · 双形貌 · 四兵器，换装不改数值</i></span>
+              <span class="entry-main"><b>皮肤装扮</b><i>四角色 · 双形貌 · 五兵器，换装不改数值</i></span>
               <span class="entry-arrow">→</span>
             </button>
             <button class="entry" data-go="tutorial" type="button">
@@ -329,7 +358,7 @@ window.addEventListener('error', function (e) {
         <div class="page-head-main">
           <p class="eyebrow">SKINS</p>
           <h2>衣冠 · 兵器</h2>
-          <p class="page-desc">四角色，各含男女两形；四兵器，四套攻击表现。选择即装备。</p>
+          <p class="page-desc">四角色，各含男女两形；五兵器，五套攻击表现。选择即装备。</p>
         </div>
         <div class="page-head-right">当前：<b id="skin-summary">墨客 · 青衫 ／ 弓</b></div>
       </header>
@@ -510,26 +539,58 @@ window.addEventListener('error', function (e) {
       </header>
 
       <div class="duel-lobby" id="duel-lobby">
-        <div class="duel-card">
-          <p class="eyebrow">HOST</p>
-          <h3>开一间房</h3>
-          <label class="duel-field"><span>名号</span><input id="duel-nick" maxlength="12" autocomplete="off"></label>
-          <label class="duel-field"><span>房间名</span><input id="duel-roomname" maxlength="18" placeholder="留空则用「名号 + 的房间」" autocomplete="off"></label>
-          <p class="duel-sub">对战内容</p>
-          <div class="duel-opts">
-            <label class="es-opt"><input type="radio" name="duel-content" value="en-zh" checked><span>英语单词 · 汉译英<em>看释义，输入英文</em></span></label>
-            <label class="es-opt"><input type="radio" name="duel-content" value="en-en"><span>英语单词 · 直接显示英文<em>照词输入</em></span></label>
-            <label class="es-opt"><input type="radio" name="duel-content" value="zh"><span>汉语文章<em>公版文句，输入拼音字母</em></span></label>
+        <!-- ===== 局域网大厅 ===== -->
+        <div id="duel-lobby-lan">
+          <div class="duel-card">
+            <p class="eyebrow">HOST</p>
+            <h3>开一间房</h3>
+            <div class="duel-row">
+              <label class="duel-field"><span>名号</span><input id="duel-nick" maxlength="12" autocomplete="off"></label>
+              <label class="duel-field"><span>房间名</span><input id="duel-roomname" maxlength="18" placeholder="留空自动" autocomplete="off"></label>
+            </div>
+            <p class="duel-sub">对战内容</p>
+            <div class="duel-opts inline">
+              <label class="es-opt"><input type="radio" name="duel-content" value="en-zh" checked><span>英语汉译英</span></label>
+              <label class="es-opt"><input type="radio" name="duel-content" value="en-en"><span>英语直示</span></label>
+              <label class="es-opt"><input type="radio" name="duel-content" value="zh"><span>汉语文章</span></label>
+            </div>
+            <button class="btn" id="duel-create" type="button">开房</button>
+            <p class="duel-hint" id="duel-filehint" hidden>当前以 file:// 打开，浏览器无法互连。请使用桌面版，或在本目录运行 <code>node server/room-server.js</code> 后访问本机地址。</p>
+            <p class="duel-hint" id="duel-netinfo"></p>
           </div>
-          <button class="btn" id="duel-create" type="button">开房</button>
-          <p class="duel-hint" id="duel-filehint" hidden>当前以 file:// 打开，浏览器无法互连。请使用桌面版，或在本目录运行 <code>node server/room-server.js</code> 后访问本机地址。</p>
-          <p class="duel-hint" id="duel-netinfo"></p>
+          <div class="duel-card duel-rooms">
+            <div class="duel-rooms-head"><p class="eyebrow">ROOMS</p><button class="ghost-btn" id="duel-refresh" type="button">刷新</button></div>
+            <h3>局域网房间</h3>
+            <div class="duel-room-list" id="duel-room-list"></div>
+            <p class="duel-hint">同一局域网内的房间会自动出现；加入后双方拿到完全相同的题目序列。</p>
+          </div>
         </div>
-        <div class="duel-card duel-rooms">
-          <div class="duel-rooms-head"><p class="eyebrow">ROOMS</p><button class="ghost-btn" id="duel-refresh" type="button">刷新</button></div>
-          <h3>局域网房间</h3>
-          <div class="duel-room-list" id="duel-room-list"></div>
-          <p class="duel-hint">同一局域网内的房间会自动出现；加入后双方拿到完全相同的题目序列。</p>
+        <!-- ===== 远程联机大厅 ===== -->
+        <div id="duel-lobby-relay" hidden>
+          <div class="duel-card">
+            <p class="eyebrow">REMOTE HOST</p>
+            <h3>远程开房</h3>
+            <label class="duel-field"><span>远程服</span><input id="duel-relay" placeholder="留空自动连接本站" autocomplete="off"></label>
+            <p class="duel-tip">留空即可，自动使用本站作为中继服。如需连到其他服务器，才填 <code>wss://域名/ws</code>。</p>
+            <div class="duel-row">
+              <label class="duel-field"><span>名号</span><input id="duel-nick-relay" maxlength="12" autocomplete="off"></label>
+              <label class="duel-field"><span>房间名</span><input id="duel-roomname-relay" maxlength="18" placeholder="留空自动" autocomplete="off"></label>
+            </div>
+            <p class="duel-sub">对战内容</p>
+            <div class="duel-opts inline">
+              <label class="es-opt"><input type="radio" name="duel-content-relay" value="en-zh" checked><span>英语汉译英</span></label>
+              <label class="es-opt"><input type="radio" name="duel-content-relay" value="en-en"><span>英语直示</span></label>
+              <label class="es-opt"><input type="radio" name="duel-content-relay" value="zh"><span>汉语文章</span></label>
+            </div>
+            <button class="btn" id="duel-create-relay" type="button">远程开房</button>
+          </div>
+          <div class="duel-card duel-rooms">
+            <div class="duel-rooms-head"><p class="eyebrow">JOIN</p></div>
+            <h3>按编号加入</h3>
+            <label class="duel-field"><span>房间号</span><input id="duel-join-code" maxlength="4" placeholder="4 位编号，如 PF9C" autocomplete="off"></label>
+            <button class="btn" id="duel-join-by-code" type="button">加入房间</button>
+            <p class="duel-hint">让好友把房间号发给你，输入 4 位编号即可加入。</p>
+          </div>
         </div>
       </div>
 
@@ -537,6 +598,7 @@ window.addEventListener('error', function (e) {
         <p class="eyebrow">ROOM</p>
         <h2 id="duel-room-name">房间</h2>
         <p class="duel-room-meta"><span id="duel-room-content">—</span><span id="duel-room-state">等待中</span><span id="duel-room-role">—</span></p>
+        <p class="duel-room-code" id="duel-room-code" hidden>房间号：<b id="duel-room-code-val">----</b></p>
         <div class="duel-players">
           <div class="duel-player"><span>房主</span><b id="duel-room-host">—</b></div>
           <div class="duel-player"><span>应战</span><b id="duel-room-guest">等待加入</b></div>
@@ -647,7 +709,7 @@ window.addEventListener('error', function (e) {
         <div class="rule-row"><b>Boss 攻防</b><span>第 15、16 境为整句攻防关：每打完一个汉字的拼音，自动发一矢普通攻击，并抵消最近的一发来袭墨弹（一发一字，不连带）。第 15 境墨弹 2.6 秒起、第 16 境 2.0 秒起，后期会出现双发、三发弹幕，未被拦截者命中城墙会扣血。守将每 4 轮攻击让「本源」逼近一阶，满 6 阶即城墙失守；整句完成释放终结技，可击退本源一阶并回气 8 点。</span></div>
         <div class="rule-row"><b>Boss 标点</b><span>Boss 关的标点必须实际输入（其余长文关标点只显示、不输入）：<em>，→ ,</em>　<em>、→ ,</em>　<em>。→ .</em>　<em>；→ ;</em>　<em>：→ :</em>　<em>！→ !</em>　<em>？→ ?</em>。全角标点由输入法直接上屏也判定正确；打错计一次失误并断连击。</span></div>
         <div class="rule-row"><b>整篇长文</b><span>第 20–22 境把整篇文章铺在屏幕左下、右下两块纸块上，按块铺满后整块翻页；当前词浅朱底、当前字朱红下划线、已打过的字淡化，词条显示在本块右下角。规则同第 17–19 境：词末重击、句末超级重击、标点不输入、无需手动输出；长文里空格不触发重击，终极仍按 Enter 释放。</span></div>
-        <div class="rule-row"><b>终极一击</b><span>每次正确输入（字母 / 拼音 / 长文字符，含 Boss 与长文关）+1 蓄势，满 <em>30</em> 次解锁并亮起金环；按 <em>Enter</em> 释放，释放后清零重新蓄势，每局开局重置。未解锁时按 Enter 只提示进度、不消耗、不误触。四兵器演出不同：弓 · 万箭齐发；剑 · 巨型剑气自下而上横扫；法杖 · 灵压环全场扩散；墨笔 · 水墨金龙往返穿梭。伤害随精准度倍率浮动，详见 README。</span></div>
+        <div class="rule-row"><b>终极一击</b><span>每次正确输入（字母 / 拼音 / 长文字符，含 Boss 与长文关）+1 蓄势，满 <em>30</em> 次解锁并亮起金环；按 <em>Enter</em> 释放，释放后清零重新蓄势，每局开局重置。未解锁时按 Enter 只提示进度、不消耗、不误触。五兵器演出不同：弓 · 万箭齐发；剑 · 巨型剑气自下而上横扫；法杖 · 灵压环全场扩散；墨笔 · 水墨金龙往返穿梭；矛 · 破晓贯日聚光后向前贯出，路径两侧光气横扫。伤害随精准度倍率浮动，详见 README。</span></div>
         <div class="rule-row"><b>长词倍率</b><span>重击按字母/拼音总数提升伤害：5–7 字 ×1.1、8–11 字 ×1.25、12–16 字 ×1.45、17 字以上 ×1.7；轻击不享受该倍率。词帖左上角会标出当前倍率。</span></div>
         <div class="rule-row"><b>释义</b><span>英文重击后，词帖原位短暂浮现该词最常用汉语释义，约 1.05 秒后随墨迹上扬消散。详见 README。</span></div>
         <div class="rule-row"><b>大破外军</b><span>高考英语 3500 词按近五年通用语料词频由高到低切成每阵 15 词。每阵先打教学关：同时给出汉语释义（最多三义）与英文，连续输对 3 次才换下一个词，木桩靶不还手、不限时；教学关通过后才解锁练习关：只给汉语，逐字母输入英文，每个正确字母攻击一次。</span></div>
@@ -670,5 +732,55 @@ window.addEventListener('error', function (e) {
 <script src="assets/game.js" defer></script>
 <script src="assets/duel.js" defer></script>
 <script src="assets/extra.js" defer></script>
+<script src="assets/dawn-loading.js"></script>
+<script>
+(function () {
+  var host = document.getElementById('dawn-loader');
+  if (!host) return;
+  if (!window.DawnLoading) {
+    host.parentNode.removeChild(host);
+    return;
+  }
+  var HOLD = 400;
+  var completed = false;
+  var loaded = false;
+  var done = false;
+  var loader = new DawnLoading(host, {
+    duration: 3200,
+    loop: false,
+    autoplay: false,
+    padding: 0.84,
+    onComplete: function () {
+      completed = true;
+      tryFinish();
+    }
+  });
+  function resourcesReady() {
+    return loaded || document.readyState === 'complete';
+  }
+  function tryFinish() {
+    if (done || !completed || !resourcesReady()) return;
+    done = true;
+    setTimeout(function () {
+      host.classList.add('is-done');
+      setTimeout(function () {
+        loader.destroy();
+        if (host.parentNode) host.parentNode.removeChild(host);
+      }, 600);
+    }, HOLD);
+  }
+  window.addEventListener('load', function () {
+    loaded = true;
+    tryFinish();
+  });
+  if (document.readyState === 'complete') loaded = true;
+  // 兜底：load 事件迟迟不来时也不让加载层永久停留
+  setTimeout(function () {
+    loaded = true;
+    tryFinish();
+  }, 8000);
+  loader.play();
+})();
+</script>
 </body>
 </html>

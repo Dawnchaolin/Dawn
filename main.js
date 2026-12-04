@@ -51,7 +51,7 @@ function createWindow() {
     minHeight: 640,
     show: false,
     backgroundColor: '#efe6d3',
-    title: '墨战 · 键影',
+    title: '墨战 · 键影【破晓】',
     autoHideMenuBar: true,
     webPreferences: {
       contextIsolation: true,
