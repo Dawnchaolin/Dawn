@@ -30,12 +30,12 @@
   // 球体轮廓线（细描边，黑球阶段即在）
   var BALL_LINE = 3;
 
-  // 分半弧线：两端是一对中心对称点（A = -B，落在轨道环上），弧线明显下凹。
-  // 弧顶 (0, 50)，弦为直径，弧高约 49 ≈ 球直径的 24.5%。
-  var DIV_END_Y = 20;                              // 两端 |y|
-  var A = { x: -Math.sqrt(R * R - DIV_END_Y * DIV_END_Y), y: DIV_END_Y };
-  var B = { x: Math.sqrt(R * R - DIV_END_Y * DIV_END_Y), y: -DIV_END_Y };
-  var DIV_CTRL = { x: 0, y: 100 };
+  // 分半接点：轨道环与球体轮廓的两个下侧交点（位置沿用原接点，不移动）。
+  // 分界线不是另画的独立曲线，而是轨道椭圆穿过球体的那一段（前沿），
+  // 所以切线、曲率、倾角与轨道环完全一致，两端无缝相接。
+  var DIV_END_Y = 20;                              // 左下接点 |y|
+  var A = { x: -Math.sqrt(R * R - DIV_END_Y * DIV_END_Y), y: DIV_END_Y };   // 左下接点
+  var B = { x: Math.sqrt(R * R - DIV_END_Y * DIV_END_Y), y: -DIV_END_Y };   // 右上交点（背面遮挡切口）
 
   // 轨道环：倾斜椭圆（a : b = 1.6 : 0.6），恰好穿过 A、B 两点。
   // 绕 z 轴旋转角由几何解出，约 +18.8°，形成明显透视与前后遮挡。
@@ -55,9 +55,13 @@
     var yp = -px * s + py * c;
     return Math.atan2(yp / ORBIT.b, xp / ORBIT.a);
   }
-  var ORBIT_U0 = orbitParam(B.x, B.y);   // 从分界线右端起笔
-  var ORBIT_UA = ORBIT_U0 + Math.PI;      // 对称点即分界线左端 A
-  var ORBIT_TAPER = 0.30;                 // 端部收锋长度（弧度）
+  var ORBIT_U0 = orbitParam(B.x, B.y);    // 右上交点参数
+  var ORBIT_UA = ORBIT_U0 + Math.PI;       // 左下接点 A
+  var ORBIT_UC2 = -ORBIT_U0;               // 右下接点 C2（前沿穿球段的另一端）
+  var ORBIT_U3 = ORBIT_UA + (ORBIT_UC2 - ORBIT_U0);  // 左上交点（背面遮挡切口）
+  var C2 = orbitPoint(ORBIT_UC2);
+  var DIV_SPAN = ORBIT_UA - ORBIT_UC2;     // 分界弧的参数跨度 ≈ 1.139 rad
+  var ORBIT_TAPER = 0.30;                  // 端部收锋长度（弧度）
 
   // 文字
   var FONT_STACK = '"Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Hiragino Sans GB","Noto Sans SC","Source Han Sans SC","Inter","Helvetica Neue",Arial,sans-serif';
@@ -104,15 +108,8 @@
   function ellipseExtentY(rx, ry, rot) {
     return Math.hypot(rx * Math.sin(rot), ry * Math.cos(rot));
   }
-  function quadPoint(t, p0, c, p1) {
-    var mt = 1 - t;
-    return {
-      x: mt * mt * p0.x + 2 * mt * t * c.x + t * t * p1.x,
-      y: mt * mt * p0.y + 2 * mt * t * c.y + t * t * p1.y
-    };
-  }
 
-  // 轨道环端点收锋：主体线宽均匀，仅在贴近 A/B 的一小段内收到与球体描边
+  // 轨道环端点收锋：主体线宽均匀，仅在贴近 A/C2 的一小段内收到与球体描边
   // 完全一致的宽度，使接缝没有台阶、断口或错位。
   function angularDist(u, center) {
     var d = Math.abs(u - center) % (Math.PI * 2);
@@ -468,14 +465,15 @@
       if (pf > 0) {
         var fa = easeOutCubic(pf);
 
-        // 上半球整体亮起。上缘弧比球半径多 2 个单位，完全盖住黑球的抗锯齿
-        // 边缘，否则白色上半球会在球缘残留一圈细灰线；白底之上多出的 2 单位不可见。
+        // 上半球整体亮起：下边界就是轨道椭圆的前沿穿球段（A → C2），
+        // 与轨道环共用同一条曲线，切线/曲率完全一致。
+        // 上缘弧比球半径多 2 个单位，完全盖住黑球的抗锯齿边缘。
         ctx.save();
         ctx.globalAlpha = ga * fa;
         ctx.beginPath();
         ctx.moveTo(A.x, A.y);
-        ctx.quadraticCurveTo(DIV_CTRL.x, DIV_CTRL.y, B.x, B.y);
-        ctx.arc(0, 0, R + 2, Math.atan2(B.y, B.x), Math.atan2(A.y, A.x), true);
+        ctx.ellipse(0, 0, ORBIT.a, ORBIT.b, ORBIT.rot, ORBIT_UA, ORBIT_UC2, true);
+        ctx.arc(0, 0, R + 2, Math.atan2(C2.y, C2.x), Math.atan2(A.y, A.x), true);
         ctx.closePath();
         ctx.fillStyle = PAPER;
         ctx.fill();
@@ -501,19 +499,18 @@
         }
       }
 
-      /* ---------- 4. 轨道环：B 起笔，绕到背面，A 收笔 ---------- */
-      // 可见弧严格按分界线端点计算：起点 = B，终点 = A（同一组坐标），
-      // 中间被球体遮住的后半圈不绘制；遮挡切口用平头端帽压在球体描边下，
-      // 因此看不到悬空的端头，也不会出现断口或重叠。
+      /* ---------- 4. 轨道环：A 起笔，绕到背面，C2 收笔 ---------- */
+      // 分界线的两端就是轨道与球缘的两个下侧交点（A、C2）；环从 A 沿左弧
+      // 滑出，经背面（球体遮挡）后从右上交点回到 C2，与分界弧无缝闭合。
       var ph = progress(b, TL.halo[0], TL.halo[1]);
       if (ph > 0) {
         var he = easeInOutCubic(ph);
         var pulse = Math.sin(Math.PI * progress(b, TL.halo[1] - 160, TL.halo[1] + 160));
+        var uA = ORBIT_UA;
         var uB = ORBIT_U0;
-        var uC2 = -ORBIT_U0;                 // 右弧段离开球体的位置
-        var uA = uB + Math.PI;               // 分界线左端点的参数
-        var uC3 = uA + (uC2 - uB);           // 左弧段离开球体的位置
-        var segLen = uC2 - uB;               // 两段可见弧的参数长度相等
+        var uC2 = ORBIT_UC2;
+        var uC3 = ORBIT_U3;
+        var segLen = uC3 - uA;               // 两段可见弧长度相等
         var drawn = segLen * 2 * he;
         var s1 = Math.min(drawn, segLen);
         var s2 = Math.max(0, drawn - segLen);
@@ -527,18 +524,19 @@
         ctx.globalAlpha = ga;
         ctx.fillStyle = INK;
         var w = ORBIT.width * (1 + 0.12 * Math.max(0, pulse));
-        // 贴住 A/B 的端部收锋到 BALL_LINE，与球体描边同宽 → 接缝无台阶。
+        // 贴住 A/C2 的端部收锋到 BALL_LINE，与球体描边同宽 → 接缝无台阶。
         if (s1 > 0.0003) {
-          drawOrbitStroke(ctx, uB, uB + s1, w, BALL_LINE, uA, uB, ORBIT_TAPER);
+          drawOrbitStroke(ctx, uA, uA + s1, w, BALL_LINE, uA, uC2, ORBIT_TAPER);
         }
         if (s2 > 0.0003) {
-          drawOrbitStroke(ctx, uC3, uC3 - s2, w, BALL_LINE, uA, uB, ORBIT_TAPER);
+          drawOrbitStroke(ctx, uB + Math.PI * 2, uB + Math.PI * 2 + s2,
+                          w, BALL_LINE, uA, uC2, ORBIT_TAPER);
         }
         // 生长中的环头做圆头收口，避免出现生硬的平切口。
         if (drawn < segLen * 2 - 1e-6) {
-          var uHead = drawn <= segLen ? uB + s1 : uC3 - s2;
+          var uHead = drawn <= segLen ? uA + s1 : uB + Math.PI * 2 + s2;
           var pHead = orbitPoint(uHead);
-          var rHead = (BALL_LINE + (w - BALL_LINE) * taperWeight(uHead, uA, uB, ORBIT_TAPER)) / 2;
+          var rHead = (BALL_LINE + (w - BALL_LINE) * taperWeight(uHead, uA, uC2, ORBIT_TAPER)) / 2;
           ctx.beginPath();
           ctx.arc(pHead.x, pHead.y, rHead, 0, Math.PI * 2);
           ctx.fill();
@@ -576,10 +574,12 @@
       ctx.arc(0, 0, R, 0, Math.PI * 2);
       ctx.clip();
 
-      var h = quadPoint(head, A, DIV_CTRL, B);
+      // 头部位置沿轨道前沿穿球段（A → C2）推进，与分界线是同一条曲线
+      var h = orbitPoint(ORBIT_UA - DIV_SPAN * head);
 
       // 尾迹：沿扫过路径由暗到亮
-      var trail = ctx.createLinearGradient(A.x, A.y, h.x, h.y);
+      var s0 = orbitPoint(ORBIT_UA);
+      var trail = ctx.createLinearGradient(s0.x, s0.y, h.x, h.y);
       trail.addColorStop(0, 'rgba(255,255,255,0.02)');
       trail.addColorStop(0.55, 'rgba(255,255,255,0.22)');
       trail.addColorStop(1, 'rgba(255,255,255,0.85)');
@@ -589,7 +589,7 @@
       ctx.lineCap = 'round';
       ctx.beginPath();
       for (var i = 0; i <= N; i++) {
-        var p = quadPoint((head * i) / N, A, DIV_CTRL, B);
+        var p = orbitPoint(ORBIT_UA - DIV_SPAN * head * (i / N));
         if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
       }
       ctx.stroke();
@@ -600,7 +600,7 @@
       ctx.lineWidth = 5.4;
       ctx.beginPath();
       for (var j = 0; j <= N; j++) {
-        var q = quadPoint(from + (head - from) * (j / N), A, DIV_CTRL, B);
+        var q = orbitPoint(ORBIT_UA - DIV_SPAN * (from + (head - from) * (j / N)));
         if (j === 0) ctx.moveTo(q.x, q.y); else ctx.lineTo(q.x, q.y);
       }
       ctx.stroke();
